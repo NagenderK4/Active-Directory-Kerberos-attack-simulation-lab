@@ -96,7 +96,7 @@ Active-Directory-Kerberos-attack-simulation-lab/
     ├── 04_kerberoasting.png
     ├── 05_event_4769_detection.png
     └── 06_gpo_hardening.png
-```
+
 
 
 
