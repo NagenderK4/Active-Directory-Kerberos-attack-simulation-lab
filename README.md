@@ -91,19 +91,6 @@ To remediate both vulnerabilities and harden the `NagLab.local` domain against o
 
 ---
 
-## Repository Structure
-
-```text
-Active-Directory-Kerberos-attack-simulation-lab/
-├── README.md
-└── screenshots/
-    ├── 01_asrep_setting.png
-    ├── 02_spn_registered.png
-    ├── 03_asrep_roasting.png
-    ├── 04_kerberoasting.png
-    ├── 05_event_4769_detection.png
-    └── 06_gpo_hardening.png
-```
 
 
 
