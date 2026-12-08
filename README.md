@@ -23,8 +23,8 @@ To replicate common enterprise misconfigurations, two domain accounts were provi
 2. **Service Principal Name Binding (`svc_sql`):** Registered a Microsoft SQL Server Service Principal Name (SPN) to a standard domain user account, making its password hash retrievable via any authenticated domain user's TGS request:
    ```cmd
    setspn -U -S MSSQLSvc/dc-01.NagLab.local:1433 NagLab\svc_sql
-![AS-REP Pre-Auth Misconfiguration](screenshots/01_asrep_setting.png)
-![SPN Registration](screenshots/02_spn_registered.png)
+![AS-REP Pre-Auth Misconfiguration](01_asrep_setting.png)
+![SPN Registration](02_spn_registered.png)
 
 ---
 
@@ -36,7 +36,7 @@ Using `impacket-GetNPUsers`, I queried `DC-01` (`10.0.2.3`) for `svc_asrep` with
 echo "svc_asrep" > users.txt
 impacket-GetNPUsers NagLab.local/ -usersfile users.txt -format hashcat -dc-ip 10.0.2.3
 ```
-![AS-REP Roasting Output](screenshots/03_asrep_roasting.png)
+![AS-REP Roasting Output](03_asrep_roasting.png)
 
 ---
 
@@ -46,7 +46,7 @@ Leveraging the compromised `svc_asrep` credentials, I enumerated domain SPNs via
 ```bash
 impacket-GetUserSPNs NagLab.local/svc_asrep:Password123! -dc-ip 10.0.2.3 -request
 ```
-![Kerberoasting Output](screenshots/04_kerberoasting.png)
+![Kerberoasting Output](04_kerberoasting.png)
 
 ---
 
@@ -71,7 +71,7 @@ Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) captur
 * **ServiceName:** `svc_sql` (`MSSQLSvc/dc-01.NagLab.local:1433`)
 * **TicketEncryptionType:** `0x17` (**RC4-HMAC** — a high-confidence detection signal for Impacket/Rubeus encryption downgrade requests, as modern Windows environments default to `0x12` AES-256)
 
-![Event ID 4769 Detection](screenshots/05_event_4769_detection.png)
+![Event ID 4769 Detection](05_event_4769_detection.png)
 
 ---
 
@@ -87,7 +87,7 @@ To remediate both vulnerabilities and harden the `NagLab.local` domain against o
 | **Strengthen Domain Password Policy** | Default Domain Policy → Password Policy → Minimum length: `14` chars; Maximum age: `45` days; Complexity: `Enabled` | Increases entropy against offline brute-force attacks and limits credential exposure windows. |
 | **Enterprise Architecture Recommendation** | Migrate static service accounts to **Group Managed Service Accounts (gMSAs)** | Automates 240-character cryptographic password rotation every 30 days without manual intervention or service downtime. |
 
-![GPO Hardening](screenshots/06_gpo_hardening.png)
+![GPO Hardening](06_gpo_hardening.png)
 
 ---
 
