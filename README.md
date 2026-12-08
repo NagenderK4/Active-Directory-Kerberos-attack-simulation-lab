@@ -23,6 +23,8 @@ To replicate common enterprise misconfigurations, two domain accounts were provi
 2. **Service Principal Name Binding (`svc_sql`):** Registered a Microsoft SQL Server Service Principal Name (SPN) to a standard domain user account, making its password hash retrievable via any authenticated domain user's TGS request:
    ```cmd
    setspn -U -S MSSQLSvc/dc-01.NagLab.local:1433 NagLab\svc_sql
+![AS-REP Pre-Auth Misconfiguration](screenshots/01_asrep_setting.png)
+![SPN Registration](screenshots/02_spn_registered.png)
 
 ---
 
@@ -34,6 +36,8 @@ Using `impacket-GetNPUsers`, I queried `DC-01` (`10.0.2.3`) for `svc_asrep` with
 echo "svc_asrep" > users.txt
 impacket-GetNPUsers NagLab.local/ -usersfile users.txt -format hashcat -dc-ip 10.0.2.3
 ```
+![AS-REP Roasting Output](screenshots/03_asrep_roasting.jpg)
+
 ---
 
 ### 2. Kerberoasting (`T1558.003`)
@@ -42,6 +46,9 @@ Leveraging the compromised `svc_asrep` credentials, I enumerated domain SPNs via
 ```bash
 impacket-GetUserSPNs NagLab.local/svc_asrep:Password123! -dc-ip 10.0.2.3 -request
 ```
+![Kerberoasting Output](screenshots/04_kerberoasting.jpg)
+
+---
 
 **Operational Troubleshooting Note:** During initial execution, `DC-01` rejected the TGS request with `KRB_AP_ERR_SKEW (Clock skew too great)` due to a timezone and system clock offset exceeding Kerberos's strict 5-minute replay-prevention tolerance. Aligning `DC-01` (`tzutil /s "Eastern Standard Time"` and `time`) with the Kali VM resolved the skew error and allowed successful ticket extraction.
 
