@@ -69,7 +69,7 @@ impacket-GetUserSPNs NagLab.local/svc_asrep:Password123! -dc-ip 10.0.2.3 -reques
 ## Phase 3: Blue-Team Detection & Log Analysis
 
 ### Audit Policy Configuration
-Because Windows Server does not log granular Kerberos Service Ticket Operations by default, advanced auditing was enabled on `DC-01` via `auditpol` and Group Policy:
+To guarantee full telemetry across both successful and failed ticket requests on `DC-01`, I explicitly enabled success and failure auditing for Kerberos Authentication Service and Kerberos Service Ticket Operations via `auditpol`:
 
 ```cmd
 auditpol /set /subcategory:"Kerberos Service Ticket Operations" /success:enable /failure:enable
@@ -97,6 +97,8 @@ Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) on `DC
 ### Companion SIEM Detection Query (Splunk SPL)
 Because `DC-01.NagLab.local` Windows Security logs are also ingested locally by Splunk on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity can be hunted across the domain with the following SPL rule:
 
+### Example SIEM Detection Rule (Splunk SPL — Reference Query)
+Because `DC-01.NagLab.local` Windows Security logs are also ingested locally by Splunk on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), the following example SPL rule illustrates how Kerberoasting RC4 downgrade activity can be hunted across the domain *(reference detection rule — not validated with a separate Splunk screenshot in this lab)*:
 ```spl
 index=main sourcetype="WinEventLog:Security" EventCode=4769 Ticket_Encryption_Type=0x17 Service_Name!="krbtgt" Service_Name!="*$"
 | table _time, Account_Name, Service_Name, Client_Address, Ticket_Encryption_Type
