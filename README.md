@@ -94,8 +94,6 @@ Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) on `DC
 
 ![Event ID 4769 Detection](screenshots/05_event_4769_detection.png)
 
-### Companion SIEM Detection Query (Splunk SPL)
-Because `DC-01.NagLab.local` Windows Security logs are also ingested locally by Splunk on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity can be hunted across the domain with the following SPL rule:
 
 ### Example SIEM Detection Rule (Splunk SPL — Reference Query)
 Because `DC-01.NagLab.local` Windows Security logs are also ingested locally by Splunk on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), the following example SPL rule illustrates how Kerberoasting RC4 downgrade activity can be hunted across the domain *(reference detection rule — not validated with a separate Splunk screenshot in this lab)*:
