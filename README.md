@@ -6,7 +6,7 @@
 ![Framework](https://img.shields.io/badge/Framework-MITRE%20ATT%26CK-red)
 
 ## Executive Summary
-This project demonstrates end-to-end attack simulation, Windows Event Log and Splunk SIEM detection, Group Policy remediation, and post-hardening validation for two high-impact Active Directory Kerberos vulnerabilities: **AS-REP Roasting (MITRE ATT&CK T1558.004)** and **Kerberoasting (MITRE ATT&CK T1558.003)**. Using an isolated virtualized enterprise domain (`NagLab.local`), I simulated credential extraction from a Kali Linux attack machine, analyzed Windows Security telemetry (Event IDs `4768` and `4769`) to identify pre-authentication bypasses (`PreAuthType: 0`) and RC4 encryption downgrades (`0x17`), implemented defense-in-depth Group Policy hardening, and re-tested both attack vectors—validating via Event Viewer and Splunk Enterprise that AS-REP Roasting was blocked and Kerberos tickets shifted to AES-256 (`0x12`), making offline password cracking significantly harder.
+This project demonstrates end-to-end attack simulation, Windows Event Log and Splunk SIEM detection, Group Policy remediation, and post-hardening validation for two high-impact Active Directory Kerberos vulnerabilities: **AS-REP Roasting (MITRE ATT&CK T1558.004)** and **Kerberoasting (MITRE ATT&CK T1558.003)**. Using an isolated virtualized enterprise domain (`NagLab.local`), I simulated credential extraction from a Kali Linux attack machine, analyzed Windows Security telemetry (Event IDs `4768` and `4769`) to identify pre-authentication bypasses (`PreAuthType: 0`) and RC4 encryption downgrades (`0x17`), implemented defense-in-depth Group Policy hardening, and re-tested both attack vectors—validating via Kali output, Windows Event Viewer, and Splunk Enterprise that AS-REP Roasting was blocked and Kerberos service tickets shifted to AES-256 (`0x12`), making offline password cracking significantly harder.
 
 ---
 
@@ -95,7 +95,7 @@ Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) on `DC
 ![Event ID 4769 Detection](screenshots/05_event_4769_detection.png)
 
 ### SIEM Hunting Rule (Splunk SPL)
-Because `DC-01.NagLab.local` Windows Security logs are ingested locally by Splunk Enterprise (`10.6.2.5`) on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity across non-machine service principals can be hunted using the verified `WinEventLog:Security` field schema (`Ticket_Encryption_Type`, `Service_Name`, `Account_Name`, `Client_Address`):
+Because `DC-01.NagLab.local` Windows Security logs are ingested locally by Splunk Enterprise `v10.6.2.5` on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity across non-machine service principals can be hunted using the verified `WinEventLog:Security` field schema (`Ticket_Encryption_Type`, `Service_Name`, `Account_Name`, `Client_Address`):
 
 ```spl
 index=main sourcetype="WinEventLog:Security" EventCode=4769 Ticket_Encryption_Type=0x17 Service_Name!="krbtgt" Service_Name!="*$"
@@ -122,7 +122,7 @@ To remediate both vulnerabilities and harden the `NagLab.local` domain against o
 
 ## Phase 5: Post-Hardening Validation (Before vs. After)
 
-After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key material to generate AES-256 keys, both attacks were re-executed from Kali (`10.0.2.15`) and verified across both Windows Event Viewer and Splunk Enterprise:
+After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key material to generate AES-256 keys, both attacks were re-executed from Kali (`10.0.2.15`) and validated via Kali output, Windows Event Viewer, and Splunk Enterprise:
 
 | Attack Vector | Pre-Hardening Result | Post-Hardening Result | Validation Evidence |
 | :--- | :--- | :--- | :--- |
@@ -134,7 +134,7 @@ After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key mate
 ![Post-Hardening Event ID 4769 AES Validation](screenshots/09_event_4769_aes_validation.png)
 
 ### Validated Splunk Telemetry (`Ticket_Encryption_Type=0x12`)
-Querying Splunk Enterprise on `DC-01` confirms that `EventCode=4769` requests for `svc_sql` from `::ffff:10.0.2.15` now negotiate `0x12` (AES-256):
+Querying Splunk Enterprise `v10.6.2.5` on `DC-01` confirms that `EventCode=4769` requests for `svc_sql` from `::ffff:10.0.2.15` now negotiate `0x12` (AES-256):
 
 ```spl
 index=main sourcetype="WinEventLog:Security" EventCode=4769 Service_Name=svc_sql
