@@ -79,20 +79,20 @@ auditpol /set /subcategory:"Kerberos Authentication Service" /success:enable /fa
 ### Indicators of Compromise (IoCs) — Windows Event IDs `4768` & `4769`
 Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) on `DC-01` exposed clear behavioral telemetry for both attacks:
 
-* **AS-REP Roasting Telemetry (`Event ID 4768` — *A Kerberos authentication ticket (TGT) was requested*):**
-  * **TargetUserName:** `svc_asrep`
-  * **PreAuthType:** `0` (*Logon without Pre-Authentication* — definitive indicator of an account vulnerable to or targeted by AS-REP Roasting)
-  * **TicketEncryptionType:** `0x17` (RC4-HMAC)
+- **AS-REP Roasting Telemetry (`Event ID 4768` — *A Kerberos authentication ticket (TGT) was requested*):**
+  - **TargetUserName:** `svc_asrep`
+  - **PreAuthType:** `0` (*Logon without Pre-Authentication* — definitive indicator of an account vulnerable to or targeted by AS-REP Roasting)
+  - **TicketEncryptionType:** `0x17` (RC4-HMAC)
 
-* **Kerberoasting Telemetry (`Event ID 4769` — *A Kerberos service ticket was requested*):**
-  * **TargetUserName (Requestor):** `svc_asrep@NAGLAB.LOCAL`
-  * **ServiceName:** `svc_sql` (`MSSQLSvc/dc-01.NagLab.local:1433`)
-  * **TicketEncryptionType:** `0x17` (**RC4-HMAC** — a high-confidence detection signal for Impacket/Rubeus encryption downgrade requests, as modern Windows environments default to `0x12` AES-256)
+- **Kerberoasting Telemetry (`Event ID 4769` — *A Kerberos service ticket was requested*):**
+  - **TargetUserName (Requestor):** `svc_asrep@NAGLAB.LOCAL`
+  - **ServiceName:** `svc_sql` (`MSSQLSvc/dc-01.NagLab.local:1433`)
+  - **TicketEncryptionType:** `0x17` (**RC4-HMAC** — a high-confidence detection signal for Impacket/Rubeus encryption downgrade requests, as modern Windows environments default to `0x12` AES-256)
 
 ![Event ID 4769 Detection](screenshots/05_event_4769_detection.png)
 
 ### Companion SIEM Detection Query (Splunk SPL)
-Because `DC-01.NagLab.local` also forwards Windows Security logs into my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity can be hunted across the domain with the following SPL rule:
+Because `DC-01.NagLab.local` Windows Security logs are also ingested locally by Splunk on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity can be hunted across the domain with the following SPL rule:
 
 ```spl
 index=main sourcetype="WinEventLog:Security" EventCode=4769 Ticket_Encryption_Type=0x17 Service_Name!="krbtgt" Service_Name!="*$"
