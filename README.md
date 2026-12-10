@@ -2,11 +2,11 @@
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%20Server%202022%20%7C%20Kali%20Linux-blue)
 ![Domain](https://img.shields.io/badge/Domain-NagLab.local-indigo)
-![Telemetry](https://img.shields.io/badge/Telemetry-Windows%20Security%20Logs%20(4768%20%7C%204769)-orange)
+![Telemetry](https://img.shields.io/badge/Telemetry-Windows%20Security%20Logs%20(4768%20%7C%204769)%20%7C%20Splunk-orange)
 ![Framework](https://img.shields.io/badge/Framework-MITRE%20ATT%26CK-red)
 
 ## Executive Summary
-This project demonstrates end-to-end attack simulation, Windows Event Log detection, Group Policy remediation, and post-hardening validation for two high-impact Active Directory Kerberos vulnerabilities: **AS-REP Roasting (MITRE ATT&CK T1558.004)** and **Kerberoasting (MITRE ATT&CK T1558.003)**. Using an isolated virtualized enterprise domain (`NagLab.local`), I simulated credential extraction from a Kali Linux attack machine, analyzed Windows Security telemetry (Event IDs `4768` and `4769`) to identify pre-authentication bypasses (`PreAuthType: 0`) and RC4 encryption downgrades (`0x17`), implemented defense-in-depth Group Policy hardening, and re-tested both attack vectors to verify that AS-REP Roasting was blocked and Kerberos tickets shifted to AES-256 (`0x12`), making offline password cracking significantly harder.
+This project demonstrates end-to-end attack simulation, Windows Event Log and Splunk SIEM detection, Group Policy remediation, and post-hardening validation for two high-impact Active Directory Kerberos vulnerabilities: **AS-REP Roasting (MITRE ATT&CK T1558.004)** and **Kerberoasting (MITRE ATT&CK T1558.003)**. Using an isolated virtualized enterprise domain (`NagLab.local`), I simulated credential extraction from a Kali Linux attack machine, analyzed Windows Security telemetry (Event IDs `4768` and `4769`) to identify pre-authentication bypasses (`PreAuthType: 0`) and RC4 encryption downgrades (`0x17`), implemented defense-in-depth Group Policy hardening, and re-tested both attack vectors—validating via Event Viewer and Splunk Enterprise that AS-REP Roasting was blocked and Kerberos tickets shifted to AES-256 (`0x12`), making offline password cracking significantly harder.
 
 ---
 
@@ -16,7 +16,7 @@ All virtual machines run on an isolated VirtualBox NAT network (`10.0.2.0/24`):
 
 | Component | Hostname / Identifier | IP Address | OS / Platform | Role |
 | :--- | :--- | :--- | :--- | :--- |
-| **Domain Controller** | `DC-01.NagLab.local` | `10.0.2.3` | Windows Server 2022 | AD DS, DNS, KDC, Audit Logging |
+| **Domain Controller** | `DC-01.NagLab.local` | `10.0.2.3` | Windows Server 2022 | AD DS, DNS, KDC, Audit Logging, Local Splunk Ingestion |
 | **Attack Machine** | `kali` | `10.0.2.15` | Kali Linux | Impacket Suite (`GetNPUsers`, `GetUserSPNs`), Hashcat |
 | **Target Account 1** | `NagLab\svc_asrep` | — | Domain User | Configured with *Do not require Kerberos preauthentication* |
 | **Target Account 2** | `NagLab\svc_sql` | — | Domain Service Account | Registered SPN: `MSSQLSvc/dc-01.NagLab.local:1433` |
@@ -94,10 +94,9 @@ Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) on `DC
 
 ![Event ID 4769 Detection](screenshots/05_event_4769_detection.png)
 
----
+### SIEM Hunting Rule (Splunk SPL)
+Because `DC-01.NagLab.local` Windows Security logs are ingested locally by Splunk Enterprise (`10.6.2.5`) on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), Kerberoasting RC4 downgrade activity across non-machine service principals can be hunted using the verified `WinEventLog:Security` field schema (`Ticket_Encryption_Type`, `Service_Name`, `Account_Name`, `Client_Address`):
 
-### Example SIEM Detection Rule (Splunk SPL — Reference Query)
-Because `DC-01.NagLab.local` Windows Security logs are also ingested locally by Splunk on the same host in my [Splunk & Sysmon SOC Threat Detection Lab](https://github.com/NagenderK4/Splunk-SOC-Threat-Detection-Lab), the following example SPL rule illustrates how Kerberoasting RC4 downgrade activity can be hunted across the domain *(reference detection rule — not validated with a separate Splunk screenshot in this lab)*:
 ```spl
 index=main sourcetype="WinEventLog:Security" EventCode=4769 Ticket_Encryption_Type=0x17 Service_Name!="krbtgt" Service_Name!="*$"
 | table _time, Account_Name, Service_Name, Client_Address, Ticket_Encryption_Type
@@ -123,16 +122,26 @@ To remediate both vulnerabilities and harden the `NagLab.local` domain against o
 
 ## Phase 5: Post-Hardening Validation (Before vs. After)
 
-After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key material to generate AES-256 keys, both attacks were re-executed from Kali (`10.0.2.15`) to verify control effectiveness:
+After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key material to generate AES-256 keys, both attacks were re-executed from Kali (`10.0.2.15`) and verified across both Windows Event Viewer and Splunk Enterprise:
 
 | Attack Vector | Pre-Hardening Result | Post-Hardening Result | Validation Evidence |
 | :--- | :--- | :--- | :--- |
 | **AS-REP Roasting (`T1558.004`)** | Extracted `$krb5asrep$23$` RC4 hash without credentials (`Event ID 4768`, `PreAuthType: 0`) | **Blocked:** `[-] User svc_asrep doesn't have UF_DONT_REQUIRE_PREAUTH set` | `08_post_hardening_kali.jpg` |
-| **Kerberoasting (`T1558.003`)** | Extracted weak `$krb5tgs$23$` RC4 ticket (`Event ID 4769`, `TicketEncryptionType: 0x17`) | **Hardened:** KDC issued AES-256 ticket (`$krb5tgs$18$`); Event `4769` logged `TicketEncryptionType: 0x12` | `08_post_hardening_kali.jpg` & `09_event_4769_aes_validation.png` |
+| **Kerberoasting (`T1558.003`)** | Extracted weak `$krb5tgs$23$` RC4 ticket (`Event ID 4769`, `TicketEncryptionType: 0x17`) | **Hardened:** KDC issued AES-256 ticket (`$krb5tgs$18$`); Event `4769` logged `TicketEncryptionType: 0x12` in Event Viewer and Splunk | `08_post_hardening_kali.jpg`, `09_event_4769_aes_validation.png`, `10_splunk_4769_validation.png` |
 
 ![Post-Hardening Kali Attack Validation](screenshots/08_post_hardening_kali.jpg)
 
 ![Post-Hardening Event ID 4769 AES Validation](screenshots/09_event_4769_aes_validation.png)
+
+### Validated Splunk Telemetry (`Ticket_Encryption_Type=0x12`)
+Querying Splunk Enterprise on `DC-01` confirms that `EventCode=4769` requests for `svc_sql` from `::ffff:10.0.2.15` now negotiate `0x12` (AES-256):
+
+```spl
+index=main sourcetype="WinEventLog:Security" EventCode=4769 Service_Name=svc_sql
+| table _time, Account_Name, Service_Name, Client_Address, Ticket_Encryption_Type
+```
+
+![Splunk Event ID 4769 AES Validation](screenshots/10_splunk_4769_validation.png)
 
 ---
 
@@ -158,5 +167,6 @@ After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key mate
     ├── 06_gpo_hardening.png
     ├── 07_event_4768_detection.png
     ├── 08_post_hardening_kali.jpg
-    └── 09_event_4769_aes_validation.png
+    ├── 09_event_4769_aes_validation.png
+    └── 10_splunk_4769_validation.png
 ```
