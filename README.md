@@ -6,7 +6,7 @@
 ![Framework](https://img.shields.io/badge/Framework-MITRE%20ATT%26CK-red)
 
 ## Executive Summary
-This project demonstrates end-to-end attack simulation, Windows Event Log detection, and Group Policy remediation for two high-impact Active Directory Kerberos vulnerabilities: **AS-REP Roasting (MITRE ATT&CK T1558.004)** and **Kerberoasting (MITRE ATT&CK T1558.003)**. Using an isolated virtualized enterprise domain (`NagLab.local`), I simulated credential extraction from a Kali Linux attack machine, analyzed Windows Security telemetry (Event IDs `4768` and `4769`) to identify pre-authentication bypasses and RC4 encryption downgrades (`0x17`), and implemented defense-in-depth Group Policy hardening to make offline password cracking significantly harder.
+This project demonstrates end-to-end attack simulation, Windows Event Log detection, Group Policy remediation, and post-hardening validation for two high-impact Active Directory Kerberos vulnerabilities: **AS-REP Roasting (MITRE ATT&CK T1558.004)** and **Kerberoasting (MITRE ATT&CK T1558.003)**. Using an isolated virtualized enterprise domain (`NagLab.local`), I simulated credential extraction from a Kali Linux attack machine, analyzed Windows Security telemetry (Event IDs `4768` and `4769`) to identify pre-authentication bypasses (`PreAuthType: 0`) and RC4 encryption downgrades (`0x17`), implemented defense-in-depth Group Policy hardening, and re-tested both attack vectors to verify that AS-REP Roasting was blocked and Kerberos tickets shifted to AES-256 (`0x12`), making offline password cracking significantly harder.
 
 ---
 
@@ -80,9 +80,12 @@ auditpol /set /subcategory:"Kerberos Authentication Service" /success:enable /fa
 Inspecting **Windows Logs → Security** in Event Viewer (`eventvwr.msc`) on `DC-01` exposed clear behavioral telemetry for both attacks:
 
 - **AS-REP Roasting Telemetry (`Event ID 4768` — *A Kerberos authentication ticket (TGT) was requested*):**
-  - **TargetUserName:** `svc_asrep`
+  - **TargetUserName:** `svc_asrep` (`NAGLAB.LOCAL`)
   - **PreAuthType:** `0` (*Logon without Pre-Authentication* — definitive indicator of an account vulnerable to or targeted by AS-REP Roasting)
   - **TicketEncryptionType:** `0x17` (RC4-HMAC)
+  - **IpAddress:** `::ffff:10.0.2.15`
+
+![Event ID 4768 Detection](screenshots/07_event_4768_detection.png)
 
 - **Kerberoasting Telemetry (`Event ID 4769` — *A Kerberos service ticket was requested*):**
   - **TargetUserName (Requestor):** `svc_asrep@NAGLAB.LOCAL`
@@ -117,6 +120,21 @@ To remediate both vulnerabilities and harden the `NagLab.local` domain against o
 
 ---
 
+## Phase 5: Post-Hardening Validation (Before vs. After)
+
+After applying Group Policy (`gpupdate /force`) and resetting `svc_sql` key material to generate AES-256 keys, both attacks were re-executed from Kali (`10.0.2.15`) to verify control effectiveness:
+
+| Attack Vector | Pre-Hardening Result | Post-Hardening Result | Validation Evidence |
+| :--- | :--- | :--- | :--- |
+| **AS-REP Roasting (`T1558.004`)** | Extracted `$krb5asrep$23$` RC4 hash without credentials (`Event ID 4768`, `PreAuthType: 0`) | **Blocked:** `[-] User svc_asrep doesn't have UF_DONT_REQUIRE_PREAUTH set` | `08_post_hardening_kali.jpg` |
+| **Kerberoasting (`T1558.003`)** | Extracted weak `$krb5tgs$23$` RC4 ticket (`Event ID 4769`, `TicketEncryptionType: 0x17`) | **Hardened:** KDC issued AES-256 ticket (`$krb5tgs$18$`); Event `4769` logged `TicketEncryptionType: 0x12` | `08_post_hardening_kali.jpg` & `09_event_4769_aes_validation.png` |
+
+![Post-Hardening Kali Attack Validation](screenshots/08_post_hardening_kali.jpg)
+
+![Post-Hardening Event ID 4769 AES Validation](screenshots/09_event_4769_aes_validation.png)
+
+---
+
 ## Engineering Challenges, Lessons Learned & Limitations
 
 1. **Kerberos Time Synchronization (`KRB_AP_ERR_SKEW`):** During initial exploitation, `DC-01` rejected the TGS request with `KRB_AP_ERR_SKEW (Clock skew too great)` because the VM system clock drifted beyond Kerberos's strict 5-minute replay-prevention window. Aligning `DC-01` (`tzutil /s "Eastern Standard Time"`) with Kali resolved the error and underscored why NTP synchronization is mandatory for AD authentication and SIEM log correlation.
@@ -136,5 +154,8 @@ To remediate both vulnerabilities and harden the `NagLab.local` domain against o
     ├── 03_asrep_roasting.png
     ├── 04_kerberoasting.png
     ├── 05_event_4769_detection.png
-    └── 06_gpo_hardening.png
+    ├── 06_gpo_hardening.png
+    ├── 07_event_4768_detection.png
+    ├── 08_post_hardening_kali.jpg
+    └── 09_event_4769_aes_validation.png
 ```
